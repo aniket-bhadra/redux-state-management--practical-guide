@@ -11,7 +11,7 @@ const HookContainer = (props) => {
       <button
         className="btn"
         onClick={() => {
-          dispatch(orderPizza());
+          dispatch(orderPizza(5));
         }}
       >
         Order Pizza
