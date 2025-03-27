@@ -11,6 +11,9 @@ const pizzaSlice = createSlice({
     order_pizza: (state) => {
       state.pizzaBase--;
     },
+    customer_choice: (state, action) => {
+      state.pizzaBase = state.pizzaBase - action.payload;
+    },
   },
 });
 
