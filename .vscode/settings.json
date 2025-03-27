@@ -1,0 +1,21 @@
+{
+  "files.exclude": {
+    "**/.git": true,
+    "**/.svn": true,
+    "**/.hg": true,
+    "**/.DS_Store": true,
+    "**/Thumbs.db": true,
+    "**/CVS": true,
+    "**/*.git": true,
+    ".git": true,
+    ".vscode": true,
+    "node_modules": true,
+    "react-redux": true,
+    "**/react-redux": true,
+    "**/package.json": true,
+    "*.json": true,
+    "package.json": true,
+    "**/*.json": true
+  },
+  "explorerExclude.backup": {}
+}
