@@ -38,4 +38,3 @@ module.exports = {
   productReducer: productSlice.reducer,
   fetchProducts,
 };
-
