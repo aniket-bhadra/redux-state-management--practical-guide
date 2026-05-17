@@ -63,6 +63,7 @@
     - [Complete Workflow](#complete-workflow)
     - [Accessing thunkAPI](#accessing-thunkapi)
     - [Error Handling](#error-handling)
+11. [RTK Query](#rtk-query)
 
 ---
 
@@ -84,7 +85,7 @@ Redux has five core components:
 2. **Actions** – Plain JavaScript objects that describe what should change in the state.
 3. **Reducers** – Pure functions that take the current state and an action, then return a new state.
 4. **Dispatch** – A function used to send actions to the store.
-5. **Selectors** – Functions that retrieve specific parts of the state from the store.
+5. **Selectors** – Functions that retrieve specific parts of the state from the store (a common pattern used alongside Redux rather than part of the core library).
 
 ## Redux Workflow
 
@@ -108,7 +109,7 @@ Redux has five core components:
 1. You create a plain action object (just a regular JavaScript object with a type)
 2. You send (dispatch) this action object
 3. This action goes directly into the store
-4. Since there's no middleware, the action goes straight to all reducers
+4. Since there's no middleware, the action goes straight to the root reducer, which runs all the reducers
 5. Each reducer checks if the action is for them (by looking at the action type)
 6. If a reducer cares about this action, it creates a new state based on the action
 7. If a reducer doesn't care about this action, it just returns its current state
@@ -120,7 +121,7 @@ Redux has five core components:
 2. You send (dispatch) this action object
 3. This action goes into the store first
 4. Any middleware in the store looks at the action and can do things with it
-5. If the middleware lets it pass through, the action continues to all reducers
+5. If the middleware lets it pass through, the action continues to the root reducer, which runs all the reducers
 6. Each reducer checks if the action is for them (by looking at the action type)
 7. If a reducer cares about this action, it creates a new state based on the action
 8. If a reducer doesn't care about this action, it just returns its current state
@@ -131,14 +132,14 @@ Redux has five core components:
 ### **Redux**
 
 - Best for large, complex apps needing structured state, middleware, and dev tools.
-- Enforces separation of concerns (actions, reducers) and strict immutability for predictable updates.
+- Enforces separation of concerns (actions, reducers) and relies on pure, immutable updates for predictable state (Redux Toolkit adds development-time checks that catch accidental mutation).
 - Ideal for frequent state updates and preventing unnecessary re-renders in performance-critical apps.
 
 ### **Context API**
 
 - Suitable for small to medium apps with simpler, less structured state management.
-- Combines state and logic in providers, lacks built-in immutability enforcement, making scaling harder.
-- Not ideal for frequent state updates, as it lacks optimization and may cause performance issues.
+- Combines state and logic in providers, and has no built-in structure, middleware or dev tools, making scaling harder.
+- Not ideal for frequent state updates, as it lacks selective subscriptions and may cause performance issues.
 
 ### Context API Behavior
 
@@ -154,7 +155,7 @@ Redux has five core components:
 
 ### The Key Difference
 
-✅ **Context API → Whole provider re-renders when any part changes** (unless you manually optimize with multiple contexts).  
+✅ **Context API → All consumers of the context re-render when any part of its value changes** (unless you manually optimize, e.g. with multiple contexts).  
 ✅ **Redux → Only components using the changed state will re-render** (because `useSelector` ensures selective updates).
 
 👉 **This is why Redux is better for large applications**, as it avoids unnecessary re-renders.
@@ -165,12 +166,11 @@ Redux has five core components:
   Both Redux and the Context API store state in a centralized location. In Redux, state is kept in a single store; in the Context API, state is maintained in a Provider (often with either `useState` or `useReducer`).
 
 - **State Propagation:**  
-  Both approaches pass state down through a Provider, enabling any component in the tree to access the state.
+  Both approaches use a Provider, enabling any component in the tree to access the state. (Under the hood, React-Redux's `<Provider>` uses React Context to pass down the **store object**, which is a stable reference, not the state itself. That is why a state change doesn't re-render every consumer.)
 
 ## Key Technical Differences
 
 1. **State Management Structure**
-
    - **Redux:**
      - Uses a single global store.
      - Components pull only the pieces of state they need using hooks like `useSelector`.
@@ -179,7 +179,6 @@ Redux has five core components:
      - Although the state is centralized, it does not inherently support selective updates—every state change updates the context's value.
 
 2. **Component Re-renders**
-
    - **Redux:**
      - With `useSelector`, only components that rely on the updated state slice will re-render.
      - Unrelated components remain unaffected when other parts of the store update.
@@ -191,7 +190,7 @@ Redux has five core components:
 3. **Optimizations**
    - **Redux:**
      - Leverages subscription-based updates to prevent unnecessary re-renders.
-     - Uses techniques (including memoization within `useSelector` and sometimes `React.memo`) to ensure only affected components update.
+     - `useSelector` compares the selected value by reference (`===`) and only re-renders when it changes. For derived data, use memoized selectors (e.g., `createSelector` from Reselect, included in Redux Toolkit), and `React.memo` where useful.
    - **Context API:**
      - Does not have built-in optimizations for selective re-rendering.
      - As a result, any update in the Provider will force all consumers to update unless you apply custom optimizations.
@@ -219,7 +218,7 @@ Each reducer is a pure function responsible for updating a specific part of the 
 ### useReducer vs Redux
 
 - **With useReducer in React:** When you dispatch an action, it goes straight to your reducer function.
-- **With Redux:** When you dispatch an action, it first goes to the store. The store sends it through any middleware you have set up. Then it passes the action to all your reducers. Each reducer runs & checks if the action is meant for it. If yes, it updates its part of the state. If no, it just returns its current state unchanged. The store then merges all reducer outputs.
+- **With Redux:** When you dispatch an action, it first goes to the store. The store sends it through any middleware you have set up. Then it passes the action to your root reducer, which runs all your reducers. Each reducer runs & checks if the action is meant for it. If yes, it updates its part of the state. If no, it just returns its current state unchanged. The store then merges all reducer outputs.
 
 ### Action Creators
 
@@ -231,7 +230,7 @@ In Redux, we can dispatch actions directly, but using action creators automates 
 
 - Not inside reducers because they are pure functions and cannot have side effects.
 - Redux store only handles synchronous actions, so async operations must happen outside reducers.
-- Doing it inside components works but is inefficient.
+- Doing it inside components works but mixes data-fetching logic with UI and makes it harder to reuse and test.
 
 ### Middleware in Redux
 
@@ -250,7 +249,7 @@ Here's what happens when we dispatch a thunk function:
    - If data is received → dispatch a **success** action.
    - If there's an error → dispatch an **error** action.
 
-This makes it easy to handle **async operations** separately from reducers and components. To use this, we just need to **import Redux Thunk and apply it as middleware** when creating the store.
+This makes it easy to handle **async operations** separately from reducers and components. To use this with plain Redux, we just need to **import Redux Thunk and apply it as middleware** when creating the store (Redux Toolkit's `configureStore` already includes it).
 
 **Example of a thunk function:**
 
@@ -259,12 +258,14 @@ This makes it easy to handle **async operations** separately from reducers and c
 const fetchUserData = (userId) => {
   return (dispatch, getState) => {
     // This thunk function is executed by Redux Thunk middleware
-    dispatch({ type: 'FETCH_USER_PENDING' });
-    
+    dispatch({ type: "FETCH_USER_PENDING" });
+
     fetch(`/api/users/${userId}`)
-      .then(response => response.json())
-      .then(data => dispatch({ type: 'FETCH_USER_SUCCESS', payload: data }))
-      .catch(error => dispatch({ type: 'FETCH_USER_ERROR', payload: error }));
+      .then((response) => response.json())
+      .then((data) => dispatch({ type: "FETCH_USER_SUCCESS", payload: data }))
+      .catch((error) =>
+        dispatch({ type: "FETCH_USER_ERROR", payload: error.message }),
+      );
   };
 };
 
@@ -313,13 +314,13 @@ Thunk middleware specifically looks for actions that are functions. If the dispa
 
 React is a **UI library**, and Redux is a **state management library**—both are independent.
 
-To connect them, we use **React-Redux**, which allows React to interact with Redux and implement Redux concepts in a React app. So create the UI with React then create the state management setup like createStore with Redux, and these two we can connect with react-redux.
+To connect them, we use **React-Redux**, which allows React to interact with Redux and implement Redux concepts in a React app. So create the UI with React then create the state management setup with Redux (today via `configureStore` from Redux Toolkit; the older `createStore` is deprecated), and these two we can connect with react-redux.
 
 ### Provider and Connect
 
 `<Provider store={store}>` makes the Redux store available to all components in your application.
 
-The `connect` function:
+The `connect` function (the older, class-era API; the hooks `useSelector` and `useDispatch` below are the recommended way in modern code):
 
 1. Creates a new component that wraps your original component
 2. Subscribes this wrapper component to the specific parts of the store you select via `mapStateToProps`
@@ -360,9 +361,10 @@ So `mapStateToProps` is for exposing state to the component, and `mapDispatchToP
 - `useSelector` takes a function as an argument (a selector function).
 - That function receives the entire Redux store state as its argument.
 - Whatever the function returns is the value that `useSelector` provides to the component.
-- Re-renders happen only if the selected value changes.
+- Re-renders happen only if the selected value changes (compared with `===`).
 - If `useSelector` returns a specific part (e.g., `state.pizzaBase`) → The component only re-renders when pizzaBase changes.
 - If `useSelector` returns the entire state → The component re-renders on any state change, even if the part it actually uses didn't change.
+- Avoid returning a **new object/array** from the selector on every call (e.g., `state => ({ a: state.a })`), because a new reference counts as a change and causes a re-render every time.
 
 This makes `useSelector` efficient because it avoids unnecessary re-renders! 🚀
 
@@ -380,8 +382,8 @@ This makes `useSelector` efficient because it avoids unnecessary re-renders! �
 ### Redux vs Redux Toolkit
 
 - **Redux Toolkit** reduces repetitive boilerplate code.
-- No need to install separate packages like `redux-thunk` or `immer`—it has built-in middleware support for async logic and uses `immer` for immutability.
-- Comes with performance optimizations, making it better for managing large states in complex components.
+- No need to install separate packages like `redux-thunk` or `immer`—they come bundled with it, so it has built-in middleware support for async logic and uses `immer` for immutability.
+- Comes with good defaults (thunk, Redux DevTools, and development-time checks for accidental mutation and non-serializable values).
 - Reduces complexity, increases readability, and allows writing concise, efficient, and less error-prone code.
 
 ### Immer
@@ -389,6 +391,8 @@ This makes `useSelector` efficient because it avoids unnecessary re-renders! �
 The Immer library allows us to update the state in a mutable way, but behind the scenes, it converts those changes into immutable updates.
 
 This means developers don't need to manually ensure immutability—we can update the state as if it's mutable, and Immer handles the immutable updates automatically.
+
+(This "mutating" style is safe only inside `createSlice` / `createReducer` reducers, where you are editing an Immer draft. In each reducer, either mutate the draft **or** return a new value, not both.)
 
 ### createSlice()
 
@@ -399,12 +403,12 @@ This means developers don't need to manually ensure immutability—we can update
 
 ### Structure
 
-- In Redux, action types, action creators, and reducers are kept in separate files.
+- In classic Redux, action types, action creators, and reducers are usually kept in separate files.
 - In Redux Toolkit, **each feature gets a slice** (e.g., `pizzaSlice.js`) that contains everything related to that feature in a single file using `createSlice()`.
 
 ### Store Configuration
 
-`configureStore()` **automatically combines multiple reducers**, adds `thunk` middleware, and enables Redux DevTools.
+`configureStore()` **automatically combines multiple reducers**, adds `thunk` middleware (plus development-time checks), and enables Redux DevTools.
 
 ### How to Use Redux Toolkit
 
@@ -413,8 +417,8 @@ This means developers don't need to manually ensure immutability—we can update
    - `name`
    - `initialState`
    - `reducers`  
-     This returns an object containing action types, action creators, and reducer functions.
-3. **Export the action creators and reducer functions.**
+     This returns an object containing the slice's **`reducer`** function and its **`actions`** (action creators; each one also carries its action type).
+3. **Export the action creators (`slice.actions`) and the reducer (`slice.reducer`).**
 4. **Create a store using `configureStore()`**, which:
    - Automatically combines multiple reducers
    - Automatically adds `thunk` middleware
@@ -468,18 +472,18 @@ const store = configureStore({
 });
 ```
 
-This extends the default middleware while adding **custom middleware** like `logger`. If using default middleware like `thunk`, we don't need to do anything. We only call `getDefaultMiddleware()` when adding custom middleware that is not in the default list. In that case, this method is used to append the custom middleware to the existing middleware list.
+This extends the default middleware while adding **custom middleware** like `logger`. If using default middleware like `thunk`, we don't need to do anything. We only call `getDefaultMiddleware()` when adding custom middleware that is not in the default list. In that case, this method is used to append the custom middleware to the existing middleware list. (If you return your own array without `getDefaultMiddleware()`, the defaults, including thunk, are replaced and lost.)
 
 ### Redux vs Redux Toolkit (Reducer Behavior)
 
 - In **Redux**, when you dispatch an action, **all reducers run** and check if they match the action type. The one that matches updates the state, while others return the existing state.
-- In **Redux Toolkit**, by default, reducers inside the `reducers` field of `createSlice()` **only respond to actions created within the same slice**. The `createSlice()` function automatically generates **reducers and action creators** that are linked.
-- If you want a reducer to respond to **actions from another slice or external actions**, you must use `extraReducers` inside `createSlice()`.
+- In **Redux Toolkit**, the same thing still happens at the store level (the combined root reducer runs every slice reducer). The difference is that the reducers inside the `reducers` field of `createSlice()` **only define cases for actions created within the same slice**. The `createSlice()` function automatically generates **reducers and action creators** that are linked.
+- If you want a slice to respond to **actions from another slice or external actions**, you must use `extraReducers` inside `createSlice()`.
 
 ### When to Use `reducers` vs. `extraReducers`
 
 - If an action is **handled only by its own slice**, define it inside `reducers`.
-- If an action **should be handled by multiple slices** or you need to respond to **external actions** (like those from `createAsyncThunk` or other slices), define it inside `extraReducers`.
+- If an action **should also be handled by other slices** or you need to respond to **external actions** (like those from `createAsyncThunk` or other slices), define it inside `extraReducers`.
 
 #### Example:
 
@@ -504,7 +508,7 @@ const burgerSlice = createSlice({
 });
 ```
 
-`extraReducers` field: Only adds cases to the reducer but does not generate new actions.
+`extraReducers` field: Only adds cases to the reducer but does not generate new actions. (Use the `builder` callback form shown above; the older object form was removed in Redux Toolkit 2.0.)
 
 Since `extraReducers` doesn't modify the slice structure, `console.log(burgerSlice)` will look the same whether you define `extraReducers` or not.
 
@@ -551,7 +555,7 @@ const fetchProducts = createAsyncThunk(
     const response = await fetch("https://api.example.com/products");
     const data = await response.json();
     return data; // This becomes the payload of the fulfilled action
-  }
+  },
 );
 ```
 
@@ -577,7 +581,7 @@ This ensures we see the **updated state after the async operation completes**.
 ### How Does `createAsyncThunk` Work Behind the Scenes?
 
 1. We pass a **payload creator function** that performs a **side effect operation** (e.g., fetching data).
-2. `createAsyncThunk` **returns an async thunk action creator**, which is why we dispatch it.
+2. `createAsyncThunk` **returns an async thunk action creator**; calling it (`fetchProducts()`) gives a thunk function, which is what we dispatch.
 3. When dispatched, the **thunk automatically generates and dispatches actions** (`pending`, `fulfilled`, `rejected`) at the appropriate times.
 4. Since we add these actions inside `builder.addCase` in `extraReducers`, our state updates accordingly.
 
@@ -632,6 +636,8 @@ const fetchProducts = createAsyncThunk("product/fetchProducts", async () => {
 });
 ```
 
+> **Note:** `axios` rejects on HTTP error statuses (like 404/500), but plain `fetch` does **not**. With `fetch`, check `response.ok` and `throw` an error yourself, otherwise a failed request will still end up in the `fulfilled` case.
+
 ## Testing in Redux
 
 ### How to Test Async Actions Created with createAsyncThunk?
@@ -648,6 +654,8 @@ Redux Mock Store is a testing utility used to test Redux actions and middleware 
 - Used with Jest to verify if correct actions were dispatched.
 - Helps test async thunks by checking pending, fulfilled, and rejected actions.
 
+> **Note:** The Redux team now generally recommends testing with a **real store** (created with `configureStore`) and asserting on the resulting state, since that tests behavior rather than implementation details. `redux-mock-store` is an older, community-maintained tool.
+
 ## Redux Thunk vs createAsyncThunk: Detailed Comparison
 
 ### Traditional Redux Thunk Behavior
@@ -660,17 +668,17 @@ In Redux, we dispatch a **thunk function**, which goes to the thunk middleware. 
 const fetchUser = (userId) => {
   return (dispatch, getState) => {
     // Manually dispatch pending action
-    dispatch({ type: 'FETCH_USER_PENDING' });
-    
+    dispatch({ type: "FETCH_USER_PENDING" });
+
     fetch(`/api/users/${userId}`)
-      .then(response => response.json())
-      .then(data => {
+      .then((response) => response.json())
+      .then((data) => {
         // Manually dispatch success action
-        dispatch({ type: 'FETCH_USER_SUCCESS', payload: data });
+        dispatch({ type: "FETCH_USER_SUCCESS", payload: data });
       })
-      .catch(error => {
+      .catch((error) => {
         // Manually dispatch error action
-        dispatch({ type: 'FETCH_USER_ERROR', payload: error });
+        dispatch({ type: "FETCH_USER_ERROR", payload: error.message });
       });
   };
 };
@@ -686,7 +694,7 @@ In the reducer, we define how the state should change when those actions are dis
 With `createAsyncThunk`, when you do `store.dispatch(fetchProducts())`:
 
 1. The async thunk is dispatched
-2. Thunk middleware intercepts it and executes the payload creator function
+2. Thunk middleware intercepts it and executes the generated thunk function, which runs your payload creator function
 3. Behind the scenes, `createAsyncThunk` **automatically dispatches actions**:
    - Dispatches the `pending` action immediately
    - Executes your async function
@@ -696,13 +704,10 @@ With `createAsyncThunk`, when you do `store.dispatch(fetchProducts())`:
 **Example:**
 
 ```javascript
-const fetchProducts = createAsyncThunk(
-  "product/fetchProducts",
-  async () => {
-    const response = await fetch("https://api.example.com/products");
-    return response.json();
-  }
-);
+const fetchProducts = createAsyncThunk("product/fetchProducts", async () => {
+  const response = await fetch("https://api.example.com/products");
+  return response.json();
+});
 
 // When dispatched, it returns a promise
 const resultAction = await store.dispatch(fetchProducts());
@@ -711,12 +716,12 @@ const resultAction = await store.dispatch(fetchProducts());
 
 ### Key Differences
 
-| Traditional Thunk | createAsyncThunk |
-|------------------|------------------|
-| Returns a thunk function that receives dispatch & getState | Returns an async thunk action creator |
-| Manual action dispatch for pending/success/error | Automatic action dispatch for pending/fulfilled/rejected |
-| No built-in action creators | Built-in pending/fulfilled/rejected action creators |
-| Dispatch call doesn't return a promise by default | Dispatch call returns a promise |
+| Traditional Thunk                                                                 | createAsyncThunk                                         |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Returns a thunk function that receives dispatch & getState                        | Returns an async thunk action creator                    |
+| Manual action dispatch for pending/success/error                                  | Automatic action dispatch for pending/fulfilled/rejected |
+| No built-in action creators                                                       | Built-in pending/fulfilled/rejected action creators      |
+| Dispatch returns whatever your thunk returns (a promise only if you `return` one) | Dispatch always returns a promise                        |
 
 ### Promise Handling with createAsyncThunk
 
@@ -725,19 +730,22 @@ const resultAction = await store.dispatch(fetchProducts());
 ```
 
 **Success Flow:**
+
 1. `pending` action dispatched → state updates immediately
 2. Async function executes and fetches data
 3. `fulfilled` action dispatched with data as payload → state updates
 4. Promise resolves with the fulfilled action
 
 **Error Flow:**
+
 1. `pending` action dispatched → state updates immediately
 2. Async function executes and throws/rejects
 3. `rejected` action dispatched with error → state updates
-4. Promise resolves with the rejected action (note: doesn't reject unless you handle it specially)
+4. Promise resolves with the rejected action (note: it doesn't reject by itself; call `.unwrap()` on the returned promise if you want it to return the payload on success or throw on failure)
 
 **Important:**
 The dispatch promise resolves **AFTER** state updates:
+
 - Success: `pending` action → state updates → async operation completes → `fulfilled` action → state updates → promise resolves
 - Error: `pending` action → state updates → async operation fails → `rejected` action → state updates → promise resolves
 
@@ -766,7 +774,7 @@ const fetchProducts = createAsyncThunk(
     // - rejectWithValue: to return a custom error payload
     // - fulfillWithValue: to return a custom success payload
     // - signal: AbortController signal for cancellation
-    
+
     try {
       const state = thunkAPI.getState();
       const response = await fetch(`/api/products?q=${searchQuery}`);
@@ -775,11 +783,12 @@ const fetchProducts = createAsyncThunk(
     } catch (error) {
       return thunkAPI.rejectWithValue(error.message);
     }
-  }
+  },
 );
 ```
 
 ### Error Handling
+
 ```javascript
 const fetchProducts = createAsyncThunk("product/fetchProducts", async () => {
   if (some_condition) {
@@ -793,4 +802,43 @@ const fetchProducts = createAsyncThunk("product/fetchProducts", async () => {
 - Automatically handles thrown errors
 - Rejected action contains error at `action.error.message`
 - Available in `extraReducers` cases
-- Can use `thunkAPI.rejectWithValue()` for custom error payloads
+- Can use `thunkAPI.rejectWithValue()` for custom error payloads (the value then arrives in `action.payload` in the rejected case)
+
+---
+
+## RTK Query
+
+**RTK Query** is a data-fetching tool built into Redux Toolkit. It writes the `pending / fulfilled / rejected` logic, loading flags and caching for you, so you don't need a `createAsyncThunk` + `extraReducers` for every API call.
+
+```javascript
+import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+
+export const productApi = createApi({
+  reducerPath: "productApi",
+  baseQuery: fetchBaseQuery({ baseUrl: "https://fakestoreapi.com/" }),
+  endpoints: (builder) => ({
+    getProducts: builder.query({ query: () => "products" }),
+  }),
+});
+
+// A hook is generated automatically for each endpoint
+export const { useGetProductsQuery } = productApi;
+```
+
+Add it to the store:
+
+```javascript
+const store = configureStore({
+  reducer: { [productApi.reducerPath]: productApi.reducer },
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware().concat(productApi.middleware),
+});
+```
+
+Use it in a component:
+
+```jsx
+const { data, isLoading, error } = useGetProductsQuery();
+```
+
+**Why it's handy:** loading and error states come ready-made, and repeated requests for the same data are cached.
